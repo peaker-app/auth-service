@@ -8,6 +8,7 @@
     <ItemGroup>
       <PackageReference Include="Isopoh.Cryptography.Argon2" />
       <PackageReference Include="MailKit" />
+      <PackageReference Include="Microsoft.Bcl.Cryptography" />
       <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
         <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         <PrivateAssets>all</PrivateAssets>
@@ -15,6 +16,7 @@
       <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
       <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
       <PackageReference Include="MySql.EntityFrameworkCore" />
+      <PackageReference Include="System.Security.Cryptography.Pkcs" />
     </ItemGroup>
 
     <ItemGroup>
