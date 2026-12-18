@@ -73,7 +73,7 @@ public sealed class SigningKeyProvider : IDisposable
 
         try
         {
-            rsa.ImportFromPem(privateKeyPem);
+            rsa.ImportFromPem(SigningKeyPem.Normalize(privateKeyPem));
         }
         catch
         {

@@ -26,6 +26,20 @@ public sealed class SigningKeyProviderTests
     }
 
     [Fact]
+    public void KeyId_WithTheKeyOnOneLineAndEscapedNewLines_MatchesTheMultiLineKey()
+    {
+        string privateKeyPem = CreatePrivateKeyPem();
+
+        using SigningKeyProvider multiLine = CreateProvider(privateKeyPem);
+        string oneLinePem = privateKeyPem.ReplaceLineEndings(@"\n");
+        using SigningKeyProvider oneLine = CreateProvider(oneLinePem);
+
+        oneLinePem.Should().NotContain("\n");
+
+        oneLine.KeyId.Should().Be(multiLine.KeyId);
+    }
+
+    [Fact]
     public void KeyId_WithoutAConfiguredKey_ChangesOnEveryInstance()
     {
         using SigningKeyProvider first = CreateProvider(privateKeyPem: null);
