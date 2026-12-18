@@ -114,6 +114,13 @@ public static class DependencyInjection
                 $"'{AuthTokenOptions.SectionName}:{nameof(AuthTokenOptions.PrivateKeyPem)}' es obligatorio fuera de " +
                 "Development: sin él cada réplica firmaría con una clave distinta y efímera.")
             .Validate(
+                options => SigningKeyPem.IsReadableOrAbsent(options.PrivateKeyPem)
+                    && SigningKeyPem.IsReadableOrAbsent(options.PreviousPrivateKeyPem),
+                $"'{AuthTokenOptions.SectionName}:{nameof(AuthTokenOptions.PrivateKeyPem)}' y " +
+                $"'{AuthTokenOptions.SectionName}:{nameof(AuthTokenOptions.PreviousPrivateKeyPem)}' deben contener " +
+                "una clave RSA en PEM: el texto completo del fichero, con saltos de línea reales o escritos como " +
+                @"\n, no su ruta.")
+            .Validate(
                 options => options.Audiences.Contains(options.SelfAudience, StringComparer.Ordinal),
                 $"'{AuthTokenOptions.SectionName}:{nameof(AuthTokenOptions.SelfAudience)}' debe ser una de las " +
                 $"audiencias de '{AuthTokenOptions.SectionName}:{nameof(AuthTokenOptions.Audiences)}': si no, " +
