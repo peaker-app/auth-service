@@ -47,10 +47,31 @@ public sealed class ConfirmationEmailContentTests
         content.Text.Should().Contain("24 horas");
     }
 
-    private static EmailConfirmationOptions Options() => new()
+    [Fact]
+    public void For_OneHourLifetime_AnnouncesTheHourInSingular()
+    {
+        ConfirmationEmailContent content = ConfirmationEmailContent.For(Options(TimeSpan.FromHours(1)), RawToken);
+
+        content.Text.Should().Contain("caduca en 1 hora y");
+        content.Html.Should().Contain("caduca en 1 hora y");
+    }
+
+    [Fact]
+    public void For_SeveralHoursLifetime_AnnouncesTheHoursInPlural()
+    {
+        ConfirmationEmailContent content = ConfirmationEmailContent.For(Options(TimeSpan.FromHours(2)), RawToken);
+
+        content.Text.Should().Contain("caduca en 2 horas y");
+        content.Html.Should().Contain("caduca en 2 horas y");
+    }
+
+    private static EmailConfirmationOptions Options() => Options(TimeSpan.FromHours(24));
+
+    private static EmailConfirmationOptions Options(TimeSpan tokenLifetime) => new()
     {
         FromAddress = "no-reply@peaker.io",
         FromName = "Peaker",
-        ConfirmationLinkTemplate = "https://peaker.io/confirm-email?token={token}"
+        ConfirmationLinkTemplate = "https://peaker.io/confirm-email?token={token}",
+        TokenLifetime = tokenLifetime
     };
 }
