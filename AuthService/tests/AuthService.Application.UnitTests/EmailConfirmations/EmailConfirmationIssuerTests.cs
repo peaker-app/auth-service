@@ -14,6 +14,7 @@ namespace AuthService.Application.UnitTests.EmailConfirmations;
 public sealed class EmailConfirmationIssuerTests
 {
     private static readonly DateTime Now = new(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+    private static readonly EmailQuotaReservation Reservation = EmailQuotaReservation.Granted(Guid.CreateVersion7());
 
     private readonly IEmailConfirmationTokenRepository _tokenRepository =
         Substitute.For<IEmailConfirmationTokenRepository>();
@@ -37,7 +38,7 @@ public sealed class EmailConfirmationIssuerTests
             .Returns([]);
 
         _emailQuota.TryReserveAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns(EmailQuotaVerdict.Allowed);
+            .Returns(Reservation);
 
         _issuer = new EmailConfirmationIssuer(
             _tokenRepository, _tokenGenerator, _emailSender, _emailQuota, _unitOfWork, _dateTimeProvider);
@@ -47,7 +48,7 @@ public sealed class EmailConfirmationIssuerTests
     public async Task IssueAsync_WhenTheRecipientQuotaIsExhausted_NeitherIssuesNorSends()
     {
         _emailQuota.TryReserveAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns(EmailQuotaVerdict.RecipientExhausted);
+            .Returns(EmailQuotaReservation.Denied(EmailQuotaVerdict.RecipientExhausted));
 
         Result result = await _issuer.IssueAsync(Factories.ActiveUser(), CancellationToken.None);
 
@@ -61,7 +62,7 @@ public sealed class EmailConfirmationIssuerTests
     public async Task IssueAsync_WhenTheGlobalQuotaIsExhausted_ReturnsGlobalQuotaExceeded()
     {
         _emailQuota.TryReserveAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns(EmailQuotaVerdict.GlobalExhausted);
+            .Returns(EmailQuotaReservation.Denied(EmailQuotaVerdict.GlobalExhausted));
 
         Result result = await _issuer.IssueAsync(Factories.ActiveUser(), CancellationToken.None);
 
@@ -113,5 +114,24 @@ public sealed class EmailConfirmationIssuerTests
         Result result = await _issuer.IssueAsync(Factories.ActiveUser(), CancellationToken.None);
 
         result.Error.Should().Be(EmailConfirmationErrors.DeliveryFailed);
+    }
+
+    [Fact]
+    public async Task IssueAsync_WhenDeliveryFails_ReleasesTheQuotaReservation()
+    {
+        _emailSender.SendAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(false);
+
+        await _issuer.IssueAsync(Factories.ActiveUser(), CancellationToken.None);
+
+        await _emailQuota.Received(1).ReleaseAsync(Reservation, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task IssueAsync_WhenDeliverySucceeds_KeepsTheQuotaReservation()
+    {
+        await _issuer.IssueAsync(Factories.ActiveUser(), CancellationToken.None);
+
+        await _emailQuota.DidNotReceive().ReleaseAsync(
+            Arg.Any<EmailQuotaReservation>(), Arg.Any<CancellationToken>());
     }
 }

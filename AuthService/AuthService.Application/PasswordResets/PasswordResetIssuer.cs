@@ -21,11 +21,11 @@ internal sealed class PasswordResetIssuer(
 {
     public async Task<Result> IssueAsync(User user, CancellationToken cancellationToken)
     {
-        EmailQuotaVerdict verdict = await emailQuota.TryReserveAsync(user.Email.Value, cancellationToken);
+        EmailQuotaReservation reservation = await emailQuota.TryReserveAsync(user.Email.Value, cancellationToken);
 
-        if (verdict is not EmailQuotaVerdict.Allowed)
+        if (!reservation.IsAllowed)
         {
-            return Result.Failure(PasswordResetQuotaErrors.For(verdict));
+            return Result.Failure(PasswordResetQuotaErrors.For(reservation.Verdict));
         }
 
         DateTime utcNow = dateTimeProvider.UtcNow;
@@ -42,9 +42,20 @@ internal sealed class PasswordResetIssuer(
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        bool delivered = await emailSender.SendAsync(user.Email.Value, generated.RawToken, cancellationToken);
+        return await DeliverAsync(
+            new PendingDelivery(user.Email.Value, generated.RawToken, reservation), cancellationToken);
+    }
 
-        return delivered ? Result.Success() : Result.Failure(PasswordResetErrors.DeliveryFailed);
+    private async Task<Result> DeliverAsync(PendingDelivery delivery, CancellationToken cancellationToken)
+    {
+        if (await emailSender.SendAsync(delivery.RecipientEmail, delivery.RawToken, cancellationToken))
+        {
+            return Result.Success();
+        }
+
+        await emailQuota.ReleaseAsync(delivery.Reservation, cancellationToken);
+
+        return Result.Failure(PasswordResetErrors.DeliveryFailed);
     }
 
     private async Task InvalidateActiveTokensAsync(
@@ -60,4 +71,9 @@ internal sealed class PasswordResetIssuer(
             token.Invalidate(utcNow);
         }
     }
+
+    private sealed record PendingDelivery(
+        string RecipientEmail,
+        string RawToken,
+        EmailQuotaReservation Reservation);
 }
