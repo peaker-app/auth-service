@@ -12,6 +12,8 @@ internal sealed class RsaJwtTokenGenerator(
     IOptions<AuthTokenOptions> options,
     IDateTimeProvider dateTimeProvider) : IAccessTokenGenerator
 {
+    public const string EmailVerifiedClaimType = "email_verified";
+
     private static readonly JsonWebTokenHandler TokenHandler = new() { SetDefaultTimesOnTokenCreation = false };
 
     public GeneratedAccessToken Generate(User user)
@@ -51,6 +53,7 @@ internal sealed class RsaJwtTokenGenerator(
     {
         [JwtRegisteredClaimNames.Sub] = user.Id.ToString(),
         [JwtRegisteredClaimNames.Email] = user.Email.Value,
+        [EmailVerifiedClaimType] = user.EmailConfirmed,
         [JwtRegisteredClaimNames.Jti] = Guid.CreateVersion7().ToString(),
         [PeakerRoles.ClaimType] = user.Roles.Select(role => role.ToString()).ToArray()
     };
