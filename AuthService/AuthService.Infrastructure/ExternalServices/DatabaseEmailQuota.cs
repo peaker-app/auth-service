@@ -13,7 +13,7 @@ internal sealed class DatabaseEmailQuota(
     IOptions<EmailQuotaOptions> options,
     IDateTimeProvider dateTimeProvider) : IEmailQuota
 {
-    public async Task<EmailQuotaVerdict> TryReserveAsync(
+    public async Task<EmailQuotaReservation> TryReserveAsync(
         string recipientEmail,
         CancellationToken cancellationToken)
     {
@@ -24,19 +24,32 @@ internal sealed class DatabaseEmailQuota(
 
         if (verdict is not EmailQuotaVerdict.Allowed)
         {
-            return verdict;
+            return EmailQuotaReservation.Denied(verdict);
         }
 
-        context.Set<EmailDispatch>().Add(new EmailDispatch
+        EmailDispatch dispatch = new()
         {
             Id = Guid.CreateVersion7(),
             RecipientHash = recipientHash,
             SentAtUtc = utcNow
-        });
+        };
 
+        context.Set<EmailDispatch>().Add(dispatch);
         await context.SaveChangesAsync(cancellationToken);
 
-        return EmailQuotaVerdict.Allowed;
+        return EmailQuotaReservation.Granted(dispatch.Id);
+    }
+
+    public async Task ReleaseAsync(EmailQuotaReservation reservation, CancellationToken cancellationToken)
+    {
+        if (!reservation.IsAllowed)
+        {
+            return;
+        }
+
+        await context.Set<EmailDispatch>()
+            .Where(entry => entry.Id == reservation.ReservationId)
+            .ExecuteDeleteAsync(cancellationToken);
     }
 
     private async Task<EmailQuotaVerdict> EvaluateAsync(
