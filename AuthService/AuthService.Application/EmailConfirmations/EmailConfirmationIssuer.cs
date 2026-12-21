@@ -21,11 +21,11 @@ internal sealed class EmailConfirmationIssuer(
 {
     public async Task<Result> IssueAsync(User user, CancellationToken cancellationToken)
     {
-        EmailQuotaVerdict verdict = await emailQuota.TryReserveAsync(user.Email.Value, cancellationToken);
+        EmailQuotaReservation reservation = await emailQuota.TryReserveAsync(user.Email.Value, cancellationToken);
 
-        if (verdict is not EmailQuotaVerdict.Allowed)
+        if (!reservation.IsAllowed)
         {
-            return Result.Failure(EmailQuotaErrors.For(verdict));
+            return Result.Failure(EmailQuotaErrors.For(reservation.Verdict));
         }
 
         DateTime utcNow = dateTimeProvider.UtcNow;
@@ -42,10 +42,20 @@ internal sealed class EmailConfirmationIssuer(
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        bool delivered = await confirmationEmailSender.SendAsync(
-            user.Email.Value, generated.RawToken, cancellationToken);
+        return await DeliverAsync(
+            new PendingDelivery(user.Email.Value, generated.RawToken, reservation), cancellationToken);
+    }
 
-        return delivered ? Result.Success() : Result.Failure(EmailConfirmationErrors.DeliveryFailed);
+    private async Task<Result> DeliverAsync(PendingDelivery delivery, CancellationToken cancellationToken)
+    {
+        if (await confirmationEmailSender.SendAsync(delivery.RecipientEmail, delivery.RawToken, cancellationToken))
+        {
+            return Result.Success();
+        }
+
+        await emailQuota.ReleaseAsync(delivery.Reservation, cancellationToken);
+
+        return Result.Failure(EmailConfirmationErrors.DeliveryFailed);
     }
 
     private async Task InvalidateActiveTokensAsync(
@@ -61,4 +71,9 @@ internal sealed class EmailConfirmationIssuer(
             token.Invalidate(utcNow);
         }
     }
+
+    private sealed record PendingDelivery(
+        string RecipientEmail,
+        string RawToken,
+        EmailQuotaReservation Reservation);
 }
