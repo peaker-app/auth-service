@@ -1,4 +1,5 @@
 using System.Net;
+using AuthService.Infrastructure.Security;
 using Common.Application.Abstractions;
 using FluentAssertions;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -99,7 +100,18 @@ public sealed class LoginEndpointTests(AuthServiceApiFactory factory)
         JsonWebToken accessToken = new(tokens.AccessToken);
 
         accessToken.Claims.Select(claim => claim.Type)
-            .Should().Contain(["sub", "email", "jti", "iat", "exp", "iss", "aud"]);
+            .Should().Contain(["sub", "email", "email_verified", "jti", "iat", "exp", "iss", "aud"]);
+    }
+
+    [Fact]
+    public async Task Login_AccessTokenOfAnUnconfirmedAccount_CarriesEmailVerifiedFalse()
+    {
+        RegisteredUser user = await _client.RegisterUserAsync();
+        TokenPair tokens = await _client.LoginWithTokensAsync(user.Email);
+
+        JsonWebToken accessToken = new(tokens.AccessToken);
+
+        accessToken.GetPayloadValue<bool>(RsaJwtTokenGenerator.EmailVerifiedClaimType).Should().BeFalse();
     }
 
     [Fact]

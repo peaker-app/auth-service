@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
+using AuthService.Infrastructure.Security;
 using FluentAssertions;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Xunit;
 
 namespace AuthService.IntegrationTests.Endpoints;
@@ -92,6 +94,21 @@ public sealed class EmailConfirmationEndpointTests(AuthServiceApiFactory factory
         using HttpResponseMessage response = await _client.LoginAsync(user.Email, ApiTestHelpers.DefaultPassword);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Refresh_AfterConfirmingTheEmail_IssuesAnAccessTokenWithEmailVerifiedTrue()
+    {
+        ConfirmableAccount account = await RegisterConfirmableAsync();
+        TokenPair beforeConfirming = await _client.LoginWithTokensAsync(account.Email);
+        using HttpResponseMessage confirmation = await _client.ConfirmEmailAsync(account.Token);
+        confirmation.EnsureSuccessStatusCode();
+
+        TokenPair refreshed = await _client.RefreshTokensAsync(beforeConfirming.RefreshToken);
+
+        new JsonWebToken(refreshed.AccessToken)
+            .GetPayloadValue<bool>(RsaJwtTokenGenerator.EmailVerifiedClaimType)
+            .Should().BeTrue();
     }
 
     [Fact]
