@@ -7,13 +7,15 @@ namespace AuthService.Infrastructure.ExternalServices;
 internal sealed record ConfirmationEmailContent(string Subject, string Html, string Text)
 {
     private const string ConfirmationSubject = "Confirma tu correo en Peaker";
+    private const string SingularHourUnit = "hora";
+    private const string PluralHourUnit = "horas";
 
     public static ConfirmationEmailContent For(EmailConfirmationOptions options, string rawToken)
     {
         string url = options.BuildConfirmationUri(rawToken).AbsoluteUri;
-        string hours = options.TokenLifetime.TotalHours.ToString("0", CultureInfo.InvariantCulture);
+        string lifetime = DescribeLifetime(options.TokenLifetime);
 
-        return new ConfirmationEmailContent(ConfirmationSubject, BuildHtml(url, hours), BuildText(url, hours));
+        return new ConfirmationEmailContent(ConfirmationSubject, BuildHtml(url, lifetime), BuildText(url, lifetime));
     }
 
     public static MimeMessage ToMimeMessage(
@@ -31,21 +33,29 @@ internal sealed record ConfirmationEmailContent(string Subject, string Html, str
         return message;
     }
 
-    private static string BuildHtml(string confirmationUrl, string hours) =>
+    private static string DescribeLifetime(TimeSpan lifetime)
+    {
+        int hours = (int)Math.Round(lifetime.TotalHours);
+        string unit = hours == 1 ? SingularHourUnit : PluralHourUnit;
+
+        return string.Create(CultureInfo.InvariantCulture, $"{hours} {unit}");
+    }
+
+    private static string BuildHtml(string confirmationUrl, string lifetime) =>
         $"""
          <p>¡Bienvenido a Peaker!</p>
          <p>Confirma tu dirección de correo para poder registrar tus ascensiones:</p>
          <p><a href="{WebUtility.HtmlEncode(confirmationUrl)}">Confirmar mi correo</a></p>
-         <p>El enlace caduca en {hours} horas y solo puede usarse una vez.</p>
+         <p>El enlace caduca en {lifetime} y solo puede usarse una vez.</p>
          """;
 
-    private static string BuildText(string confirmationUrl, string hours) =>
+    private static string BuildText(string confirmationUrl, string lifetime) =>
         $"""
          ¡Bienvenido a Peaker!
 
          Confirma tu dirección de correo para poder registrar tus ascensiones:
          {confirmationUrl}
 
-         El enlace caduca en {hours} horas y solo puede usarse una vez.
+         El enlace caduca en {lifetime} y solo puede usarse una vez.
          """;
 }
