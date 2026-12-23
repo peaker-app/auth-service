@@ -9,7 +9,7 @@ public sealed class TermsOptions : ITermsPolicy
 
     [Required]
     [StringLength(20)]
-    public string Version { get; init; } = "2026-08-11";
+    public string Version { get; init; } = "2026-12-23";
 
     public string CurrentVersion => Version;
 }
